@@ -3286,6 +3286,7 @@ fn run_runtime_engines(
                                 );
                                 // SAFETY: the locked registers hold a live PCI lease.
                                 let gpu_id = unsafe { nv_rs_pci_gpu_id(io.registers.pci_token()) };
+                                #[cfg(not(nv_rs_edu_guest))]
                                 let mut hbm_therm = HbmTherm::start(io, gpu_id, xve_id);
                                 // SAFETY: `Persist.tick_aux` was initialized by
                                 // `runtime_init_tick_aux` above and is accessed exclusively
@@ -3336,13 +3337,16 @@ fn run_runtime_engines(
                                     } else {
                                         reported_pl_mw
                                     };
-                                    if is_1hz_tick && hbm_therm.running {
-                                        let mut pio = PmuIo {
-                                            registers: &mut *regs,
-                                            // SAFETY: the worker exclusively borrows its live parts for this poll.
-                                            parts: unsafe { &mut *parts_ptr },
-                                        };
-                                        hbm_therm.poll(&mut pio, this_gpu_id);
+                                    #[cfg(not(nv_rs_edu_guest))]
+                                    {
+                                        if is_1hz_tick && hbm_therm.running {
+                                            let mut pio = PmuIo {
+                                                registers: &mut *regs,
+                                                // SAFETY: the worker exclusively borrows its live parts for this poll.
+                                                parts: unsafe { &mut *parts_ptr },
+                                            };
+                                            hbm_therm.poll(&mut pio, this_gpu_id);
+                                        }
                                     }
                                     if is_1hz_tick || lock_changed {
                                     // Live sysfs & voltage-cap P0 retuning: only run while the
@@ -5205,8 +5209,11 @@ fn run_runtime_engines(
                                         &mut on_hshub_update,
                                     );
                                 }
-                                if hbm_therm.running {
-                                    crate::rmapi_node::publish_hbm_temperature(gpu_id, 0);
+                                #[cfg(not(nv_rs_edu_guest))]
+                                {
+                                    if hbm_therm.running {
+                                        crate::rmapi_node::publish_hbm_temperature(gpu_id, 0);
+                                    }
                                 }
                                 if nvlink_ready {
                                     nv_rs_core::gpu::nvlink_gv100::restore_gv100_ce_pce2lce_default(
@@ -8303,7 +8310,6 @@ impl HbmTherm {
 
 /// Serialize a sparse group one object at a time. The channel SET buffer
 /// would otherwise consume several KiB of kernel stack.
-#[cfg(not(nv_rs_edu_guest))]
 #[inline(never)]
 fn stage_therm_entries<const N: usize>(
     io: &mut PmuIo<'_, '_>,
