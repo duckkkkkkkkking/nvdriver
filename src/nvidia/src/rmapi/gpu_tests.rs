@@ -10668,7 +10668,7 @@ fn gv100_pcie_thermal_channel_one_uses_the_signed_provider_sample() {
         (0, fractional, None, 2, 2),
         (0, fractional, None, 3, 2),
         (-1, Some(NvTemp(0)), Some(55), HBM | 7, HBM | 2),
-        (0, None, Some(0), HBM | 3, HBM),
+        (0, None, Some(0), HBM | 3, 0),
         (0, None, None, 3, 0),
         (0, fractional, Some(55), 1, 0),
         (0, None, Some(55), 2, 0),
@@ -22826,6 +22826,8 @@ fn gp100_thermal_has_no_policy_and_gv100_requires_hbm_sample() {
     assert_eq!(v100.control(0x2080_853a, &mut params), status::OK.0);
     assert_eq!(word(&params, 0x004), 0x3);
     assert_eq!(params[0x027], 0xff);
+    assert_eq!(word(&params, 0x038), 0xffff_d800);
+    assert_eq!(word(&params, 0x500), 0);
     v100.facts().temp_celsius = 52;
     let mut values = std::vec![0u8; 1832];
     crate::le::set::u32(&mut values, 4, 0x1000_0000);

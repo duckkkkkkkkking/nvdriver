@@ -5245,6 +5245,31 @@ pub fn thermal_channel_control_for_gpu(
     }
 }
 
+/// 0x2080853a on GV100 without a usable HBM sample: the GV100 answer keeps its GPU channels
+/// and records, and only the memory channel (28) leaves the mask, the primary indices and its record.
+#[inline(never)]
+pub fn thermal_channel_info_gv100_without_memory(
+    gpu: &crate::rmapi::gpu::GpuFacts,
+    params: &mut [u8],
+) -> NvStatus {
+    let rc = thermal_channel_info_for_gpu(gpu, params);
+    if rc != status::OK {
+        return rc;
+    }
+    const MEMORY: u32 = 28;
+    let mask = crate::le::idx::u32(params, 0x004) & !(1 << MEMORY);
+    put(params, 0x004, mask);
+    for offset in 0x024..0x029 {
+        if params[offset] == MEMORY as u8 {
+            params[offset] = 0xff;
+        }
+    }
+    for offset in (0x500..0x528).step_by(4) {
+        put(params, offset, 0);
+    }
+    status::OK
+}
+
 /// 0x2080853a on GP100 (Tesla P100): the GPU_AVG and GPU_MAX channels of the GV100 answer
 /// without its memory channel. Stock 580.178.04 shows "Memory Current Temp" N/A on a Tesla
 /// P100, whose VBIOS thermal channel table names no memory channel (header byte 7 = 0xff)
